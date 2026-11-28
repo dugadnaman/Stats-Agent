@@ -167,7 +167,14 @@
     [
       "Day0_NatureResortJaipur",
       14665
-    ]
+    ],
+    ["WA_Dindi RVR_Day0", 15417],
+    ["WA_Hotel Tiger Kingdom_Day0", 15429],
+    ["WA_BinsarVilla_Day0", 15348],
+    ["WA_Golden Landmark Mysuru_Day0", 15361],
+    ["WA_Bandhavgarh_Day0", 15373],
+    ["WA_Danish Villa Ooty_Day0", 15385],
+    ["WA_Royal Demazong, Gangtok_Day0", 15397]
   ],
   "Day5": [
     [
@@ -341,7 +348,14 @@
     [
       "WA_NatureResortJaipur_Day5",
       14713
-    ]
+    ],
+    ["WA_Dindi RVR_Day5", 15312],
+    ["WA_Hotel Tiger Kingdom_Day5", 15324],
+    ["WA_BinsarVilla_Day5", 15453],
+    ["WA_Golden Landmark Mysuru_Day5", 15466],
+    ["WA_Bandhavgarh_Day5", 15479],
+    ["WA_Danish Villa Ooty_Day5", 15492],
+    ["WA_Royal Demazong, Gangtok_Day5", 15505]
   ],
   "Day15": [
     [
@@ -511,6 +525,13 @@
     [
       "WA_NatureResortJaipur_Day15",
       14762
-    ]
+    ],
+    ["WA_Dindi RVR_Day15", 20134],
+    ["WA_Hotel Tiger Kingdom_Day15", 20146],
+    ["WA_BinsarVilla_Day15", 15529],
+    ["WA_Golden Landmark Mysuru_Day15", 15542],
+    ["WA_Bandhavgarh_Day15", 15555],
+    ["WA_Danish Villa Ooty_Day15", 15568],
+    ["WA_Royal Demazong, Gangtok_Day15", 15581]
   ]
 }
