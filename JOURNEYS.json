@@ -174,7 +174,9 @@
     ["WA_Golden Landmark Mysuru_Day0", 15361],
     ["WA_Bandhavgarh_Day0", 15373],
     ["WA_Danish Villa Ooty_Day0", 15385],
-    ["WA_Royal Demazong, Gangtok_Day0", 15397]
+    ["WA_Royal Demazong, Gangtok_Day0", 15397],
+    ["WA_Poovar_Day0",20359],
+    ["WA_Ambaghat_Day0",20371]
   ],
   "Day5": [
     [
@@ -532,6 +534,11 @@
     ["WA_Golden Landmark Mysuru_Day15", 15542],
     ["WA_Bandhavgarh_Day15", 15555],
     ["WA_Danish Villa Ooty_Day15", 15568],
-    ["WA_Royal Demazong, Gangtok_Day15", 15581]
+    ["WA_Royal Demazong, Gangtok_Day15", 15581],
+    ["WA_Poovar_Day15",20418],
+    ["WA_Ambaghat_Day15",20430]
+
+
+    [
   ]
 }
