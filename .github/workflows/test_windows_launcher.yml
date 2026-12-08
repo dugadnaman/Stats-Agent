@@ -1,0 +1,95 @@
+name: Test Windows Local Launcher
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-launcher:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Test fresh and cached double-click launcher
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $testDir = Join-Path $env:RUNNER_TEMP 'CleverTap Windows Smoke'
+          New-Item -ItemType Directory -Path $testDir -Force | Out-Null
+          Copy-Item -Path "$env:GITHUB_WORKSPACE\*" -Destination $testDir -Recurse
+          "WINDOWS_SMOKE_DIR=$testDir" >> $env:GITHUB_ENV
+          Set-Location -LiteralPath $testDir
+          # Hide preinstalled Python/uv; the shipped batch file must bootstrap itself.
+          $env:PATH = "$env:SystemRoot\system32;$env:SystemRoot;$env:SystemRoot\System32\Wbem;$env:SystemRoot\System32\WindowsPowerShell\v1.0"
+          Remove-Item Env:UV_PYTHON_PREFERENCE -ErrorAction SilentlyContinue
+          if (Get-Command python, python3, py, uv -ErrorAction SilentlyContinue) {
+            throw 'The smoke environment unexpectedly exposes a system Python or uv.'
+          }
+          foreach ($attempt in 1..2) {
+            Write-Host "Launcher attempt $attempt (1 = fresh, 2 = cached)"
+            @('q', '') | & '.\Start CleverTap.bat'
+            if ($LASTEXITCODE -ne 0) {
+              throw "Windows launcher failed on attempt $attempt with exit code $LASTEXITCODE"
+            }
+          }
+          if (-not (Test-Path '.local-tools\uv\uv.exe')) {
+            throw 'The launcher did not install its private uv executable.'
+          }
+          Write-Host 'Fresh and cached Windows launches passed from a path containing spaces.'
+
+      - name: Run local setup and authentication regressions
+        run: |
+          Set-Location -LiteralPath $env:WINDOWS_SMOKE_DIR
+          $env:UV_PYTHON_INSTALL_DIR = Join-Path $PWD '.local-tools\python'
+          & '.\.local-tools\uv\uv.exe' run --no-project --managed-python --python 3.11 --with-requirements requirements.txt python -m unittest test_run_local test_session_refresh -v
+          if ($LASTEXITCODE -ne 0) { throw 'Windows regression tests failed.' }
+
+      - name: Install Chromium through the local runner
+        run: |
+          Set-Location -LiteralPath $env:WINDOWS_SMOKE_DIR
+          $env:UV_PYTHON_INSTALL_DIR = Join-Path $PWD '.local-tools\python'
+          & '.\.local-tools\uv\uv.exe' run --no-project --managed-python --python 3.11 --with-requirements requirements.txt python -c 'import run_local; run_local.install_browser()'
+          if ($LASTEXITCODE -ne 0) { throw 'Chromium installation failed.' }
+
+      - name: Verify private Python and headed browser
+        run: |
+          Set-Location -LiteralPath $env:WINDOWS_SMOKE_DIR
+          $env:UV_PYTHON_INSTALL_DIR = Join-Path $PWD '.local-tools\python'
+          $probe = @'
+          import os
+          from pathlib import Path
+          import platform
+          import sys
+          from playwright.sync_api import sync_playwright
+
+          root = Path.cwd()
+          runtime = (root / ".local-tools" / "python").resolve()
+          assert Path(sys.base_prefix).resolve().is_relative_to(runtime), sys.base_prefix
+          print("Windows:", platform.platform())
+          print("Private Python:", sys.executable)
+          with sync_playwright() as playwright:
+              browser = playwright.chromium.launch(headless=False)
+              page = browser.new_page(viewport={"width": 1280, "height": 900})
+              page.goto((root / "index.html").as_uri(), wait_until="domcontentloaded")
+              assert "Ops Console" in page.title(), page.title()
+              page.screenshot(path=str(Path(os.environ["GITHUB_WORKSPACE"]) / "windows-browser.png"))
+              print("Headed Chromium:", browser.version)
+              print("Page:", page.title())
+              browser.close()
+          print("Private Python and headed Chromium: PASS")
+          '@
+          & '.\.local-tools\uv\uv.exe' run --no-project --managed-python --python 3.11 --with-requirements requirements.txt python -c $probe
+          if ($LASTEXITCODE -ne 0) { throw 'Private runtime or headed browser verification failed.' }
+
+      - name: Upload Windows browser screenshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-browser
+          path: windows-browser.png
+          if-no-files-found: error
