@@ -264,6 +264,13 @@ Troubleshooting
 ---------------
 1. Session expired / HTTP 401 / HTTP 403
    Refresh CT_COOKIE and CT_CSRF_TOKEN from Chrome DevTools.
+   For GitHub Actions, run locally:
+     python clevertap_stats.py --headed --manual --skip-logout
+   Complete the browser login, then update the repository secrets CT_COOKIE and
+   CT_CSRF_TOKEN with the refreshed values from .env. Re-run the workflow.
+   Automatic CI login also requires CLEVERTAP_EMAIL and CLEVERTAP_PASSWORD;
+   configure CLEVERTAP_TOTP_SECRET if Authenticator verification is required.
+   Google may still require an interactive challenge that CI cannot complete.
 
 2. service_account.json not found
    Make sure the JSON key file exists in this folder or update the path in the

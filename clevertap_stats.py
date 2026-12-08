@@ -23,6 +23,7 @@ import threading
 import time
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import urlparse
 
 import gspread
 import requests
@@ -337,7 +338,17 @@ def refresh_clevertap_session(
 
         page.on("request", handle_request)
 
-        url = "https://in1.dashboard.clevertap.com/W8W-6R9-885Z/"
+        url = CT_BASE_URL.rstrip("/") + "/"
+        dashboard_host = urlparse(url).hostname
+
+        def dashboard_session_ready() -> bool:
+            if urlparse(page.url).hostname != dashboard_host:
+                return False
+            dashboard_cookies = context.cookies([url])
+            return bool(dashboard_cookies) and (
+                any(c["name"] == "csrf" and c["value"] for c in dashboard_cookies)
+                or bool(captured_csrf)
+            )
 
         if not skip_logout:
             print(
@@ -348,7 +359,23 @@ def refresh_clevertap_session(
 
         print(f"Navigating to dashboard: {url}")
         page.goto(url, wait_until="domcontentloaded", timeout=30000)
-        page.wait_for_timeout(3000)
+        # The dashboard shell can remain visible while SSO redirects load.
+        # A dashboard URL alone does not prove that authentication succeeded.
+        for _ in range(30):
+            current_host = urlparse(page.url).hostname or ""
+            if (
+                current_host == "sso.clevertap.com"
+                or current_host == "google.com"
+                or current_host.endswith(".google.com")
+                or dashboard_session_ready()
+            ):
+                break
+            page.wait_for_timeout(1000)
+        else:
+            raise CleverTapAuthError(
+                f"Dashboard authentication did not become ready at URL: {page.url}. "
+                "No authenticated session or SSO redirect was detected within 30 seconds."
+            )
 
         current_url = page.url
         print(f"Current browser URL: {current_url}")
@@ -442,13 +469,7 @@ def refresh_clevertap_session(
                 except (KeyboardInterrupt, SystemExit):
                     context.close()
                     raise
-                post_url = page.url
-                return (
-                    "in1.dashboard.clevertap.com" in post_url
-                    and "google" not in post_url
-                    and "accounts.youtube" not in post_url
-                    and "error" not in post_url.lower()
-                )
+                return dashboard_session_ready()
 
             for attempt in range(120):  # Up to 2 minutes timeout
                 if manual:
@@ -461,12 +482,7 @@ def refresh_clevertap_session(
                     last_logged_url = curr_url
                     progress_made = True
 
-                if (
-                    "in1.dashboard.clevertap.com" in curr_url
-                    and "google" not in curr_url
-                    and "accounts.youtube" not in curr_url
-                    and "error" not in curr_url.lower()
-                ):
+                if dashboard_session_ready():
                     print("Redirect to CleverTap dashboard detected! Login successful.")
                     logged_in = True
                     break
@@ -806,7 +822,7 @@ def refresh_clevertap_session(
                                 page.locator(
                                     '#totpNext button:visible, #totpNext:visible, button:has-text("Next"):visible, button:has-text("Siguiente"):visible'
                                 ).first.click()
-                                print(f"Filled TOTP MFA code: {code} and clicked next.")
+                                print("Filled TOTP MFA code and clicked next.")
                                 progress_made = True
                                 page.wait_for_timeout(2000)
                         elif not interactive:
@@ -884,8 +900,16 @@ def refresh_clevertap_session(
                 raise CleverTapAuthError(
                     f"SSO login automation timed out at URL: {final_url}. Page text: {final_snippet}"
                 )
-        page.wait_for_timeout(3000)
-        cookies = context.cookies()
+        for _ in range(30):
+            if dashboard_session_ready():
+                break
+            page.wait_for_timeout(1000)
+        else:
+            raise CleverTapAuthError(
+                f"Login did not establish a CleverTap session at URL: {page.url}. "
+                "No session cookies and CSRF token were available within 30 seconds."
+            )
+        cookies = context.cookies([url])
 
     except Exception as e:
         if isinstance(e, CleverTapAuthError):
@@ -908,7 +932,7 @@ def refresh_clevertap_session(
     if not csrf_cookie_val:
         csrf_cookie_val = captured_csrf
         print(
-            f"Debug: csrf cookie not found. Captured CSRF header value: {captured_csrf}"
+            f"Debug: csrf cookie not found. Captured CSRF header: {bool(captured_csrf)}"
         )
 
     if not csrf_cookie_val:
@@ -1178,7 +1202,7 @@ def preflight_session_check(api_date: str) -> None:
             f"\nFATAL: Pre-flight session refresh failed: {exc}\n"
             "\nThe CleverTap session cookies are expired and automatic login failed.\n"
             "To fix this:\n"
-            "  1. Run locally: python clevertap_stats.py --headed\n"
+            "  1. Run locally: python clevertap_stats.py --headed --manual --skip-logout\n"
             "  2. Log in manually in the browser window\n"
             "  3. Copy the refreshed CT_COOKIE and CT_CSRF_TOKEN from your .env file\n"
             "  4. Update the GitHub repository secrets with the new values\n"
