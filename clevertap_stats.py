@@ -344,6 +344,8 @@ def refresh_clevertap_session(
         def dashboard_session_ready() -> bool:
             if urlparse(page.url).hostname != dashboard_host:
                 return False
+            if page.title().lower() in {"just a moment...", "attention required! | cloudflare"}:
+                return False
             dashboard_cookies = context.cookies([url])
             return bool(dashboard_cookies) and (
                 any(c["name"] == "csrf" and c["value"] for c in dashboard_cookies)
@@ -359,6 +361,20 @@ def refresh_clevertap_session(
 
         print(f"Navigating to dashboard: {url}")
         page.goto(url, wait_until="domcontentloaded", timeout=30000)
+        interactive = is_interactive_session()
+        if manual:
+            if not interactive:
+                raise CleverTapAuthError(
+                    "Manual login mode (--manual) requires an interactive terminal."
+                )
+            print("\nComplete login or browser verification in the opened browser.")
+            print("Wait until the CleverTap dashboard is fully visible.")
+            try:
+                input("Then return here and press Enter to fetch your stats: ")
+            except EOFError as exc:
+                raise CleverTapAuthError(
+                    "Manual login failed: stdin is not interactive (EOF)."
+                ) from exc
         # The dashboard shell can remain visible while SSO redirects load.
         # A dashboard URL alone does not prove that authentication succeeded.
         for _ in range(30):
@@ -389,55 +405,24 @@ def refresh_clevertap_session(
         current_url = page.url
         print(f"Current browser URL: {current_url}")
 
-        interactive = is_interactive_session()
 
-        if "sso.clevertap.com" in current_url or "google.com" in current_url:
-            if manual:
-                if not interactive:
+        if not manual and ("sso.clevertap.com" in current_url or "google.com" in current_url):
+            print(
+                "CleverTap login or Google SSO required. Starting automated login..."
+            )
+            email = os.getenv("CLEVERTAP_EMAIL") or "dev@attributics.com"
+            password = os.getenv("CLEVERTAP_PASSWORD")
+            totp_secret = os.getenv("CLEVERTAP_TOTP_SECRET")
+            if not password or password == "PASTE_YOUR_PASSWORD_HERE":
+                if not headed or not interactive:
                     context.close()
                     raise CleverTapAuthError(
-                        "Manual login mode (--manual) requires an interactive terminal."
+                        "CLEVERTAP_PASSWORD is not configured in .env. Please fill in your password to enable automated login."
                     )
-                print("\n" + "=" * 80)
-                print("[MANUAL LOGIN MODE]")
                 print(
-                    "Please log in to CleverTap/Google SSO manually in the browser window."
+                    "CLEVERTAP_PASSWORD is not configured in .env. Proceeding with manual login in headed browser window..."
                 )
-                print("Once you successfully land on the CleverTap dashboard page,")
-                print("return to this terminal and press ENTER to continue...")
-                print("=" * 80 + "\n")
-                try:
-                    input("Press ENTER when you have successfully logged in: ")
-                except EOFError as e:
-                    context.close()
-                    raise CleverTapAuthError(
-                        "Manual login mode failed: stdin is not interactive (EOF)."
-                    ) from e
-                except (KeyboardInterrupt, SystemExit):
-                    context.close()
-                    raise
-                logged_in = True
-            else:
-                print(
-                    "CleverTap login or Google SSO required. Starting automated login..."
-                )
-
-                email = os.getenv("CLEVERTAP_EMAIL") or "dev@attributics.com"
-                password = os.getenv("CLEVERTAP_PASSWORD")
-                totp_secret = os.getenv("CLEVERTAP_TOTP_SECRET")
-
-                if not password or password == "PASTE_YOUR_PASSWORD_HERE":
-                    if not headed or not interactive:
-                        context.close()
-                        raise CleverTapAuthError(
-                            "CLEVERTAP_PASSWORD is not configured in .env. Please fill in your password to enable automated login."
-                        )
-                    else:
-                        print(
-                            "CLEVERTAP_PASSWORD is not configured in .env. Proceeding with manual login in headed browser window..."
-                        )
-
-                logged_in = False
+            logged_in = False
 
             selection_clicked_try_another = False
             clicked_try_another_urls: set[str] = set()
@@ -481,8 +466,6 @@ def refresh_clevertap_session(
                 return dashboard_session_ready()
 
             for attempt in range(120):  # Up to 2 minutes timeout
-                if manual:
-                    break
                 progress_made = False
                 page.wait_for_timeout(1000)
                 curr_url = page.url

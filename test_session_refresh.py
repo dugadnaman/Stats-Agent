@@ -167,6 +167,43 @@ class SessionRefreshTests(unittest.TestCase):
         self.assertIn("All done!", self.log.getvalue())
         self.assertFalse(self.env_file.exists())
 
+    def test_manual_login_waits_for_user_before_checking_redirect(self):
+        self.page.title.return_value = "Just a moment..."
+        self.current_cookies = self.cookies
+
+        def complete_login(prompt):
+            self.page.title.return_value = "CleverTap"
+            return ""
+
+        with (
+            patch.object(stats, "is_interactive_session", return_value=True),
+            patch("builtins.input", side_effect=complete_login),
+        ):
+            stats.refresh_clevertap_session(headed=True, skip_logout=True, manual=True)
+        self.assert_saved()
+        self.assertNotIn("Starting automated login", self.log.getvalue())
+
+    def test_cloudflare_cookies_are_not_accepted_as_login(self):
+        self.current_cookies = self.cookies
+        self.page.title.return_value = "Just a moment..."
+        with self.assertRaisesRegex(stats.CleverTapAuthError, "Cloudflare blocked"):
+            self.refresh()
+        self.assertFalse(self.env_file.exists())
+
+    def test_manual_login_requires_terminal(self):
+        with self.assertRaisesRegex(stats.CleverTapAuthError, "interactive terminal"):
+            stats.refresh_clevertap_session(headed=True, skip_logout=True, manual=True)
+        self.assertFalse(self.env_file.exists())
+
+    def test_manual_cancel_does_not_save_session(self):
+        with (
+            patch.object(stats, "is_interactive_session", return_value=True),
+            patch("builtins.input", side_effect=EOFError),
+            self.assertRaisesRegex(stats.CleverTapAuthError, "stdin is not interactive"),
+        ):
+            stats.refresh_clevertap_session(headed=True, skip_logout=True, manual=True)
+        self.assertFalse(self.env_file.exists())
+
 
 if __name__ == "__main__":
     unittest.main()
