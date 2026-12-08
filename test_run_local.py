@@ -61,15 +61,28 @@ class LocalSetupTests(unittest.TestCase):
         self.assertEqual(json.loads(destination.read_text()), self.key)
         self.assertEqual(invalid.read_text(), '{"type":"unrelated"}')
 
-    def test_install_failure_does_not_mark_setup_complete(self):
-        (self.base / "requirements.txt").write_text("playwright\n")
+    def test_browser_install_failure_stops_before_setup_or_sync(self):
         with (
-            patch.object(run_local.venv.EnvBuilder, "create"),
-            patch.object(run_local.subprocess, "run", side_effect=subprocess.CalledProcessError(1, "pip")),
+            patch("builtins.input", return_value=""),
+            patch.object(run_local.os, "chdir"),
+            patch.object(run_local.subprocess, "run",
+                         side_effect=subprocess.CalledProcessError(1, "playwright")),
+            patch.object(run_local, "run_desktop",
+                         side_effect=AssertionError("Must not start after installation failure")),
             self.assertRaises(subprocess.CalledProcessError),
         ):
-            run_local.prepare_python()
-        self.assertFalse((self.base / ".venv" / ".local-setup").exists())
+            run_local.main()
+        self.assertFalse((self.base / ".env").exists())
+
+    def test_quit_does_not_install_or_change_settings(self):
+        with (
+            patch("builtins.input", return_value="q"),
+            patch.object(run_local.os, "chdir"),
+            patch.object(run_local.subprocess, "run",
+                         side_effect=AssertionError("Quit must not install a browser")),
+        ):
+            self.assertEqual(run_local.main(), 0)
+        self.assertFalse((self.base / ".env").exists())
 
     def test_settings_update_does_not_remove_other_configuration(self):
         env = self.base / ".env"

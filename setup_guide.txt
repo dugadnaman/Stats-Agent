@@ -3,13 +3,15 @@ CleverTap Journey Stats Automation - Setup Guide
 
 Easy Local Run (Windows or Mac)
 ------------------------------
-1. Install Python 3.10 or newer once from https://www.python.org/downloads/.
-   On Windows, enable "Add Python to PATH" during installation.
-2. Clone or download and extract this repository.
-3. Double-click "Start CleverTap.bat" on Windows or "Start CleverTap.command"
+1. Clone or download and extract this repository.
+2. Double-click "Start CleverTap.bat" on Windows or "Start CleverTap.command"
    on Mac. On Mac, use Open from the context menu if macOS blocks the file.
-4. Press Enter to start. Packages and Chromium install automatically on the
-   first run; internet access is required.
+3. Python, packages, and Chromium download automatically on first use.
+   No separate Python installation, administrator access, or PATH changes are
+   needed. First launch requires internet access and may take a few minutes.
+   The private runtime is stored in .local-tools; downloads use Astral's
+   official uv installer. Windows requires Windows PowerShell.
+4. Press Enter to start.
 5. The first time, paste the Google Sheet link and drag in the Google
    service-account JSON key supplied by your administrator. Share the sheet
    with the email shown, giving it Editor access.
