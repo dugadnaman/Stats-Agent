@@ -24,6 +24,7 @@ class SessionRefreshTests(unittest.TestCase):
         ]
         self.page = MagicMock()
         self.page.url = self.dashboard
+        self.page.title.return_value = "CleverTap"
         self.context = MagicMock()
         self.context.pages = [self.page]
         self.current_cookies = []
@@ -137,6 +138,33 @@ class SessionRefreshTests(unittest.TestCase):
                 stats.preflight_session_check("20261208")
         self.assertEqual(error.exception.code, 1)
         self.assertIn("--headed --manual --skip-logout", self.log.getvalue())
+        self.assertFalse(self.env_file.exists())
+
+    def test_cloudflare_challenge_reports_actionable_error(self):
+        self.page.title.return_value = "Just a moment..."
+        with self.assertRaisesRegex(stats.CleverTapAuthError, "Cloudflare blocked"):
+            self.refresh()
+        self.assertFalse(self.env_file.exists())
+        stats.init_requests_session.assert_not_called()
+
+    def test_headed_run_reuses_valid_saved_session(self):
+        with (
+            patch.object(stats, "CT_COOKIE", "session=test-session; csrf=test-csrf"),
+            patch.object(stats, "CT_CSRF_TOKEN", "test-csrf"),
+            patch.object(stats, "validate_config"),
+            patch.object(stats, "open_google_sheet"),
+            patch.object(stats, "write_daily_tab", return_value=True),
+            patch.object(stats, "session_client") as client,
+        ):
+            client.post.return_value.status_code = 200
+            client.post.return_value.json.return_value = {"success": True}
+            self.playwright.chromium.launch_persistent_context.side_effect = RuntimeError(
+                "Browser login is unavailable"
+            )
+            stats.run(date_value="2026-12-08", tabs_value="Day0",
+                      headed=True, skip_logout=True)
+        self.assertIn("Pre-flight: session is valid.", self.log.getvalue())
+        self.assertIn("All done!", self.log.getvalue())
         self.assertFalse(self.env_file.exists())
 
 

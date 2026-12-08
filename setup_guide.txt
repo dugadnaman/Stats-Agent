@@ -271,6 +271,11 @@ Troubleshooting
    Automatic CI login also requires CLEVERTAP_EMAIL and CLEVERTAP_PASSWORD;
    configure CLEVERTAP_TOTP_SECRET if Authenticator verification is required.
    Google may still require an interactive challenge that CI cannot complete.
+   Headed mode only controls browser visibility; an existing session is checked
+   before attempting login. Use --manual to force an interactive renewal.
+   A "Cloudflare blocked" error occurs before Google login. Renew the session
+   locally or ask CleverTap to approve the runner's network; login credentials
+   alone cannot resolve that challenge on an unattended runner.
 
 2. service_account.json not found
    Make sure the JSON key file exists in this folder or update the path in the

@@ -372,8 +372,17 @@ def refresh_clevertap_session(
                 break
             page.wait_for_timeout(1000)
         else:
+            title = page.title()
+            if title.lower() in {"just a moment...", "attention required! | cloudflare"}:
+                raise CleverTapAuthError(
+                    "Cloudflare blocked access to the CleverTap dashboard before login. "
+                    "Renew CT_COOKIE and CT_CSRF_TOKEN in a local interactive browser, "
+                    "or run from a network approved by CleverTap. "
+                    "Google credentials cannot complete this browser challenge in CI."
+                )
             raise CleverTapAuthError(
                 f"Dashboard authentication did not become ready at URL: {page.url}. "
+                f"Page title: {title!r}. "
                 "No authenticated session or SSO redirect was detected within 30 seconds."
             )
 
@@ -1033,7 +1042,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--headed",
         action="store_true",
-        help="Run Playwright browser in headed mode to log in manually.",
+        help="Show the browser when session refresh is needed. Use --manual to force login.",
     )
     parser.add_argument(
         "--skip-logout",
@@ -1804,8 +1813,8 @@ def run(
 
     validate_config()
 
-    if not CT_COOKIE or headed or manual:
-        # Always refresh session via browser automation if forced by headed/manual flags or if cookies are missing
+    if not CT_COOKIE or manual:
+        # Browser visibility must not discard a saved session; preflight refreshes it if expired.
         refresh_clevertap_session(
             headed=HEADED_MODE, skip_logout=skip_logout, manual=manual
         )
