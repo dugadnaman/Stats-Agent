@@ -26,9 +26,11 @@ jobs:
           "WINDOWS_SMOKE_DIR=$testDir" >> $env:GITHUB_ENV
           Set-Location -LiteralPath $testDir
           # Hide preinstalled Python/uv; the shipped batch file must bootstrap itself.
-          $env:PATH = "$env:SystemRoot\system32;$env:SystemRoot;$env:SystemRoot\System32\Wbem;$env:SystemRoot\System32\WindowsPowerShell\v1.0"
+          $env:PATH = "$env:SystemRoot\system32;$env:SystemRoot\System32\Wbem;$env:SystemRoot\System32\WindowsPowerShell\v1.0"
           Remove-Item Env:UV_PYTHON_PREFERENCE -ErrorAction SilentlyContinue
-          if (Get-Command python, python3, py, uv -ErrorAction SilentlyContinue) {
+          $unexpected = Get-Command python, python3, py, uv -ErrorAction SilentlyContinue
+          if ($unexpected) {
+            $unexpected | Format-Table Name, Source
             throw 'The smoke environment unexpectedly exposes a system Python or uv.'
           }
           foreach ($attempt in 1..2) {
