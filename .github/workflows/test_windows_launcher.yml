@@ -28,6 +28,8 @@ jobs:
           # Hide preinstalled Python/uv; the shipped batch file must bootstrap itself.
           $env:PATH = "$env:SystemRoot\system32;$env:SystemRoot\System32\Wbem;$env:SystemRoot\System32\WindowsPowerShell\v1.0"
           Remove-Item Env:UV_PYTHON_PREFERENCE -ErrorAction SilentlyContinue
+          # The batch file uses Windows PowerShell 5.1, not the parent pwsh 7 modules.
+          $env:PSModulePath = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\Modules"
           $unexpected = Get-Command python, python3, py, uv -ErrorAction SilentlyContinue
           if ($unexpected) {
             $unexpected | Format-Table Name, Source
