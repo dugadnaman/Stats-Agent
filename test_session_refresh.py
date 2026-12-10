@@ -46,6 +46,7 @@ class SessionRefreshTests(unittest.TestCase):
             patch.multiple(stats, BASE_DIR=Path(self.temp.name), ENV_FILE=self.env_file,
                            CT_BASE_URL=self.base_url, CT_COOKIE="", CT_CSRF_TOKEN="",
                            CT_USER_AGENT="previous-browser-agent",
+                           CT_AUTH_MODE="browser", USE_OFFICIAL_API=False,
                            playwright_instance=self.playwright, context_instance=None,
                            page_instance=None, HEADED_MODE=True, SKIP_LOGOUT_MODE=True,
                            MANUAL_MODE=False),

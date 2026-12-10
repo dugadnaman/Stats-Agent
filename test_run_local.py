@@ -67,8 +67,9 @@ class LocalSetupTests(unittest.TestCase):
             patch.object(run_local.os, "chdir"),
             patch.object(run_local.subprocess, "run",
                          side_effect=subprocess.CalledProcessError(1, "playwright")),
-            patch.object(run_local, "run_desktop",
-                         side_effect=AssertionError("Must not start after installation failure")),
+            patch.dict("sys.modules", {"clevertap_stats": SimpleNamespace(CT_AUTH_MODE="browser")}),
+            patch.object(run_local, "configure",
+                         side_effect=AssertionError("Must not configure after installation failure")),
             self.assertRaises(subprocess.CalledProcessError),
         ):
             run_local.main()

@@ -1,6 +1,6 @@
 """
 CleverTap Daily Stats -> Google Sheets
-Uses CleverTap's internal dashboard API (calculateTrend.html)
+Uses the official CleverTap reporting APIs, with optional local browser authentication.
 
 Writes daily resort tabs for Day0, Day5, and Day15 and also writes selected
 prospect campaign counts into separate WhatsApp and SMS tabs.
@@ -27,6 +27,8 @@ from urllib.parse import urlparse
 
 import gspread
 import requests
+
+from clevertap_api import CleverTapAPI
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(line_buffering=True)
@@ -163,6 +165,13 @@ CT_REFERER_URL = os.getenv(
     "https://in1.dashboard.clevertap.com/W8W-6R9-885Z/journeys/journey/239/report/node-stats",
 )
 CT_FROM_DATE = os.getenv("CT_FROM_DATE", "20260419")
+CT_ACCOUNT_ID = os.getenv("CT_ACCOUNT_ID", "")
+CT_PASSCODE = os.getenv("CT_PASSCODE", "")
+CT_API_BASE_URL = os.getenv("CT_API_BASE_URL") or "https://in1.api.clevertap.com"
+CT_AUTH_MODE = (
+    os.getenv("CT_AUTH_MODE") or ("api" if CT_PASSCODE else "browser")
+).strip().lower()
+USE_OFFICIAL_API = CT_AUTH_MODE == "api"
 SKIP_LOGOUT_MODE = False
 MANUAL_MODE = False
 
@@ -185,6 +194,14 @@ session_client = requests.Session()
 playwright_instance = None
 context_instance = None
 page_instance = None
+_official_client: CleverTapAPI | None = None
+
+
+def _get_api_client() -> CleverTapAPI:
+    global _official_client
+    if _official_client is None:
+        _official_client = CleverTapAPI(CT_ACCOUNT_ID, CT_PASSCODE, CT_API_BASE_URL)
+    return _official_client
 
 
 def close_browser_at_exit() -> None:
@@ -1083,6 +1100,13 @@ def validate_config() -> None:
 
     if not SHEET_ID:
         missing.append("SHEET_ID")
+    if CT_AUTH_MODE not in {"api", "browser"}:
+        raise ValueError("CT_AUTH_MODE must be api or browser.")
+    if USE_OFFICIAL_API:
+        if not CT_ACCOUNT_ID:
+            missing.append("CT_ACCOUNT_ID")
+        if not CT_PASSCODE:
+            missing.append("CT_PASSCODE")
 
     if missing:
         raise ValueError(
@@ -1285,6 +1309,9 @@ def get_todays_stats(campaign_id: int, today_str: str | list[str]) -> dict[str, 
         api_dates = [today_str]
     else:
         api_dates = today_str
+
+    if USE_OFFICIAL_API:
+        return _get_api_client().get_daily_stats(campaign_id, api_dates)
 
     if HEADED_MODE and page_instance and threading.current_thread() is threading.main_thread():
         try:
@@ -1855,23 +1882,30 @@ def run(
     manual: bool = False,
     cumulative: bool = False,
 ) -> None:
-    global HEADED_MODE, SKIP_LOGOUT_MODE, MANUAL_MODE, CT_COOKIE, CT_CSRF_TOKEN
+    global HEADED_MODE, SKIP_LOGOUT_MODE, MANUAL_MODE, USE_OFFICIAL_API, _official_client
     HEADED_MODE = headed or manual
     SKIP_LOGOUT_MODE = skip_logout
     MANUAL_MODE = manual
+    # Interactive browser options select the optional local browser transport.
+    USE_OFFICIAL_API = CT_AUTH_MODE == "api" and not (headed or manual)
 
     validate_config()
-
-    if not CT_COOKIE or manual:
-        # Browser visibility must not discard a saved session; preflight refreshes it if expired.
-        refresh_clevertap_session(
-            headed=HEADED_MODE, skip_logout=skip_logout, manual=manual
-        )
-    else:
-        init_requests_session()
-
     dates_to_run = parse_run_dates(date_value)
     requested_tabs = parse_tabs_filter(tabs_value)
+    all_groups = {
+        **{name: JOURNEYS[name] for name in DAY_GROUPS},
+        **CONCIERGE_GROUPS,
+        **PROSPECT_GROUPS,
+    }
+    tabs_to_run = requested_tabs or list(all_groups)
+
+    if not USE_OFFICIAL_API:
+        if not CT_COOKIE or manual:
+            refresh_clevertap_session(
+                headed=HEADED_MODE, skip_logout=skip_logout, manual=manual
+            )
+        else:
+            init_requests_session()
 
     start_sheet, start_api = dates_to_run[0]
     end_sheet, end_api = dates_to_run[-1]
@@ -1885,18 +1919,22 @@ def run(
         sheet = open_google_sheet()
     except RuntimeError as exc:
         print(f"Error: {exc}")
-        return
+        raise SystemExit(1) from exc
 
     print("Connected to Google Sheets\n")
 
-    # Validate session on the main thread before spawning any workers.
-    # This prevents the Playwright greenlet crash from concurrent refresh attempts.
-    print("Running pre-flight session check...")
-    preflight_session_check(end_api)
-
-    tabs_to_run = requested_tabs or list(DAY_GROUPS) + list(CONCIERGE_GROUPS) + list(
-        PROSPECT_GROUPS
-    )
+    if USE_OFFICIAL_API:
+        print("Using official CleverTap APIs; no browser login or session cookies needed.")
+        # A fresh client per run prevents reusing today's counts from an earlier run.
+        _official_client = CleverTapAPI(CT_ACCOUNT_ID, CT_PASSCODE, CT_API_BASE_URL)
+        _official_client.prefetch(
+            (campaign_id for name in tabs_to_run for _, campaign_id in all_groups[name]),
+            [api_date for _, api_date in dates_to_run],
+        )
+    else:
+        # Browser refresh must run on the main thread before starting writer workers.
+        print("Running pre-flight session check...")
+        preflight_session_check(end_api)
 
     failed_tabs: list[str] = []
 

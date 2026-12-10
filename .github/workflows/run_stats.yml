@@ -19,11 +19,8 @@ on:
 
 jobs:
   sync-stats:
-    runs-on: windows-latest
-    timeout-minutes: 15
-    defaults:
-      run:
-        shell: pwsh
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
     concurrency:
       group: clevertap-stats-sync
       cancel-in-progress: false
@@ -37,37 +34,28 @@ jobs:
         with:
           python-version: '3.11'
           cache: 'pip'
+          cache-dependency-path: requirements-api.txt
 
       - name: Install Python Dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt python-dotenv --only-binary=:all:
+          pip install -r requirements-api.txt --only-binary=:all:
 
-      - name: Get Playwright Version
-        id: playwright-version
-        run: |
-          $version = playwright --version
-          "version=$version" >> $env:GITHUB_OUTPUT
 
-      - name: Cache Playwright Browsers
-        id: playwright-cache
-        uses: actions/cache@v4
-        with:
-          path: ~\AppData\Local\ms-playwright
-          key: ${{ runner.os }}-playwright-${{ steps.playwright-version.outputs.version }}
-
-      - name: Install Playwright Browsers
-        run: playwright install --with-deps chromium
+      - name: Run sync regressions
+        run: python -m unittest test_clevertap_api test_session_refresh test_run_local test_summary_identity -v
 
       - name: Create service_account.json
         env:
           SERVICE_ACCOUNT_JSON: ${{ secrets.SERVICE_ACCOUNT_JSON }}
         run: |
-          [IO.File]::WriteAllText(
-            (Join-Path $PWD 'service_account.json'),
-            $env:SERVICE_ACCOUNT_JSON,
-            [System.Text.UTF8Encoding]::new($false)
-          )
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          path = Path("service_account.json")
+          path.write_text(os.environ["SERVICE_ACCOUNT_JSON"], encoding="utf-8")
+          path.chmod(0o600)
+          PY
 
       - name: Run Stats Sync Script
         env:
@@ -75,25 +63,20 @@ jobs:
           INPUT_VERTICAL: ${{ github.event.inputs.vertical }}
           INPUT_CUMULATIVE: ${{ github.event.inputs.cumulative }}
           SHEET_ID: ${{ secrets.SHEET_ID }}
-          CLEVERTAP_EMAIL: ${{ secrets.CLEVERTAP_EMAIL }}
-          CLEVERTAP_PASSWORD: ${{ secrets.CLEVERTAP_PASSWORD }}
-          CLEVERTAP_TOTP_SECRET: ${{ secrets.CLEVERTAP_TOTP_SECRET }}
-          CT_COOKIE: ${{ secrets.CT_COOKIE }}
-          CT_CSRF_TOKEN: ${{ secrets.CT_CSRF_TOKEN }}
-          CT_USER_AGENT: ${{ secrets.CT_USER_AGENT }}
-          CT_BASE_URL: ${{ secrets.CT_BASE_URL }}
-          CT_REFERER_URL: ${{ secrets.CT_REFERER_URL }}
+          CT_AUTH_MODE: api
+          CT_ACCOUNT_ID: ${{ secrets.CT_ACCOUNT_ID }}
+          CT_PASSCODE: ${{ secrets.CT_PASSCODE }}
+          CT_API_BASE_URL: ${{ secrets.CT_API_BASE_URL }}
           SERVICE_ACCOUNT_FILE: service_account.json
         run: |
-          $runArgs = @("--headed", "--skip-logout")
-          if ($env:INPUT_DATE) {
-            $runArgs += @("--date", $env:INPUT_DATE)
-          }
-          if ($env:INPUT_VERTICAL) {
-            $runArgs += @("--tabs", $env:INPUT_VERTICAL)
-          }
-          if ($env:INPUT_CUMULATIVE -eq "true") {
-            $runArgs += "--cumulative"
-          }
-          python -u clevertap_stats.py @runArgs
-          exit $LASTEXITCODE
+          ARGS=()
+          if [ -n "$INPUT_DATE" ]; then
+            ARGS+=("--date" "$INPUT_DATE")
+          fi
+          if [ -n "$INPUT_VERTICAL" ]; then
+            ARGS+=("--tabs" "$INPUT_VERTICAL")
+          fi
+          if [ "$INPUT_CUMULATIVE" = "true" ]; then
+            ARGS+=("--cumulative")
+          fi
+          python -u clevertap_stats.py "${ARGS[@]}"

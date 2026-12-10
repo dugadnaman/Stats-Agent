@@ -80,6 +80,9 @@ def configure(stats):
 def run_desktop():
     import clevertap_stats as stats
 
+    if stats.CT_AUTH_MODE == "browser":
+        install_browser()
+
     configure(stats)
     while True:
         date_value = input("Date to fetch [Enter = today; or YYYY-MM-DD]: ").strip() or None
@@ -96,10 +99,14 @@ def run_desktop():
             break
         except ValueError as error:
             print(error)
-    print("\nLog in only in the browser window. No password or cookie copying is needed.")
+    browser_options = {}
+    if stats.CT_AUTH_MODE == "browser":
+        print("\nLog in only in the browser window. No password or cookie copying is needed.")
+        browser_options = {"headed": True, "skip_logout": True, "manual": True}
+    else:
+        print("\nUsing your configured CleverTap API credentials. No browser login needed.")
     try:
-        stats.run(date_value=date_value, tabs_value=tabs, headed=True,
-                  skip_logout=True, manual=True)
+        stats.run(date_value=date_value, tabs_value=tabs, **browser_options)
     finally:
         stats.close_browser_at_exit()
 
@@ -109,7 +116,6 @@ def main():
     print("\nCleverTap Local Runner\n")
     if input("Press Enter to start, or type Q to quit: ").strip().lower() == "q":
         return 0
-    install_browser()
     run_desktop()
     return 0
 
