@@ -20,6 +20,9 @@ on:
 jobs:
   sync-stats:
     runs-on: ubuntu-latest
+    concurrency:
+      group: clevertap-stats-sync
+      cancel-in-progress: false
 
     steps:
       - name: Checkout Repository
@@ -68,6 +71,7 @@ jobs:
           CLEVERTAP_TOTP_SECRET: ${{ secrets.CLEVERTAP_TOTP_SECRET }}
           CT_COOKIE: ${{ secrets.CT_COOKIE }}
           CT_CSRF_TOKEN: ${{ secrets.CT_CSRF_TOKEN }}
+          CT_USER_AGENT: ${{ secrets.CT_USER_AGENT }}
           CT_BASE_URL: ${{ secrets.CT_BASE_URL }}
           CT_REFERER_URL: ${{ secrets.CT_REFERER_URL }}
           SERVICE_ACCOUNT_FILE: service_account.json

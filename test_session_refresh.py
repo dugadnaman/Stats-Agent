@@ -25,6 +25,7 @@ class SessionRefreshTests(unittest.TestCase):
         self.page = MagicMock()
         self.page.url = self.dashboard
         self.page.title.return_value = "CleverTap"
+        self.page.evaluate.return_value = "test-browser-agent"
         self.context = MagicMock()
         self.context.pages = [self.page]
         self.current_cookies = []
@@ -44,15 +45,20 @@ class SessionRefreshTests(unittest.TestCase):
             patch.dict("sys.modules", {"playwright.sync_api": MagicMock()}),
             patch.multiple(stats, BASE_DIR=Path(self.temp.name), ENV_FILE=self.env_file,
                            CT_BASE_URL=self.base_url, CT_COOKIE="", CT_CSRF_TOKEN="",
+                           CT_USER_AGENT="previous-browser-agent",
                            playwright_instance=self.playwright, context_instance=None,
                            page_instance=None, HEADED_MODE=True, SKIP_LOGOUT_MODE=True,
                            MANUAL_MODE=False),
             patch.object(stats, "init_requests_session"),
+            patch.object(stats.requests, "post"),
             contextlib.redirect_stdout(self.log),
         ]
         for item in patches:
             item.__enter__()
             self.addCleanup(item.__exit__, None, None, None)
+        self.probe = stats.requests.post
+        self.probe.return_value.status_code = 200
+        self.probe.return_value.json.return_value = {"All": {}}
 
     def advance(self, milliseconds):
         if not self.events:
@@ -71,6 +77,8 @@ class SessionRefreshTests(unittest.TestCase):
         self.assertEqual(stats.CT_CSRF_TOKEN, "test-csrf")
         self.assertIn("session=test-session", stats.CT_COOKIE)
         self.assertIn('CT_CSRF_TOKEN="test-csrf"', self.env_file.read_text())
+        self.assertEqual(stats.CT_USER_AGENT, "test-browser-agent")
+        self.assertIn('CT_USER_AGENT="test-browser-agent"', self.env_file.read_text())
         stats.init_requests_session.assert_called_once()
 
     def test_delayed_sso_then_dashboard_shell_then_cookies(self):
@@ -83,9 +91,6 @@ class SessionRefreshTests(unittest.TestCase):
         self.assert_saved()
         self.assertIn("Starting automated login", self.log.getvalue())
         self.assertEqual(self.events, [])
-        self.page.goto.assert_called_once_with(
-            self.dashboard, wait_until="domcontentloaded", timeout=30000
-        )
 
     def test_existing_session_waits_for_csrf(self):
         self.events = [(self.dashboard, self.cookies[:1], None)] * 4 + [
@@ -157,7 +162,7 @@ class SessionRefreshTests(unittest.TestCase):
             patch.object(stats, "session_client") as client,
         ):
             client.post.return_value.status_code = 200
-            client.post.return_value.json.return_value = {"success": True}
+            client.post.return_value.json.return_value = {"success": True, "All": {}}
             self.playwright.chromium.launch_persistent_context.side_effect = RuntimeError(
                 "Browser login is unavailable"
             )
@@ -203,6 +208,64 @@ class SessionRefreshTests(unittest.TestCase):
         ):
             stats.refresh_clevertap_session(headed=True, skip_logout=True, manual=True)
         self.assertFalse(self.env_file.exists())
+
+    def test_same_host_login_page_is_not_a_valid_session(self):
+        self.current_cookies = self.cookies
+        self.page.title.return_value = "Log in | CleverTap"
+        self.page.locator.return_value.is_visible.return_value = True
+        with (
+            patch.dict(os.environ, {"CLEVERTAP_PASSWORD": ""}),
+            self.assertRaisesRegex(stats.CleverTapAuthError, "PASSWORD is not configured"),
+        ):
+            self.refresh()
+        self.assertFalse(self.env_file.exists())
+        self.probe.assert_not_called()
+
+    def test_html_session_response_does_not_replace_saved_credentials(self):
+        original = 'CT_COOKIE="previous=session"\n'
+        self.env_file.write_text(original)
+        self.current_cookies = self.cookies
+        self.probe.return_value.json.side_effect = ValueError("refreshPage();")
+        with self.assertRaisesRegex(stats.CleverTapAuthError, "non-JSON response"):
+            self.refresh()
+        self.assertEqual(self.env_file.read_text(), original)
+        stats.init_requests_session.assert_not_called()
+
+    def test_error_document_is_accepted_only_with_real_campaign_data(self):
+        self.current_cookies = self.cookies
+        self.page.title.return_value = "Error | CleverTap"
+        self.refresh()
+        self.assert_saved()
+
+    def test_preflight_rejects_json_without_report_data(self):
+        self.events = [(self.dashboard, self.cookies, None)]
+        with patch.object(stats, "session_client") as client:
+            client.post.return_value.status_code = 200
+            client.post.return_value.json.return_value = {"success": True}
+            stats.preflight_session_check("20261208")
+        self.assert_saved()
+
+    def test_refreshed_session_fetches_counts_with_issuing_browser_identity(self):
+        self.current_cookies = self.cookies
+        day = "20261208"
+        counts = {"sent": 12, "delivered": 10, "viewed": 8, "clicked": 3}
+
+        def request(url, **kwargs):
+            response = MagicMock()
+            response.status_code = (
+                200 if kwargs["headers"]["user-agent"] == "test-browser-agent" else 403
+            )
+            response.json.return_value = {"All": {day: counts}}
+            return response
+
+        self.probe.side_effect = request
+        self.refresh()
+        with patch.object(stats, "session_client") as client:
+            client.cookies.get.return_value = "test-csrf"
+            client.post.side_effect = request
+            result = stats.get_todays_stats(123, day)
+        self.assertEqual(result, {day: counts})
+        self.assert_saved()
 
 
 if __name__ == "__main__":

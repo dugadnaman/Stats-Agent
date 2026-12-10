@@ -150,6 +150,11 @@ SHEET_ID = os.getenv("SHEET_ID", "")
 SERVICE_ACCOUNT_FILE = os.getenv("SERVICE_ACCOUNT_FILE", "service_account.json")
 CT_COOKIE = os.getenv("CT_COOKIE", "")
 CT_CSRF_TOKEN = os.getenv("CT_CSRF_TOKEN", "")
+CT_USER_AGENT = os.getenv("CT_USER_AGENT") or (
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) "
+    "Chrome/148.0.0.0 Safari/537.36"
+)
 CT_BASE_URL = os.getenv(
     "CT_BASE_URL", "https://in1.dashboard.clevertap.com/W8W-6R9-885Z"
 )
@@ -214,6 +219,26 @@ def init_requests_session() -> None:
     print("Initialized requests session with current cookies.")
 
 
+def _dashboard_headers(csrf_token: str, user_agent: str | None = None) -> dict[str, str]:
+    origin = urlparse(CT_BASE_URL)
+    return {
+        "accept": "application/json, text/plain, */*",
+        "content-type": "application/x-www-form-urlencoded",
+        "origin": f"{origin.scheme}://{origin.netloc}",
+        "referer": CT_REFERER_URL,
+        "x-clevertap-csrf-token": csrf_token,
+        "user-agent": user_agent or CT_USER_AGENT,
+    }
+
+
+def _has_daily_data(payload: object) -> bool:
+    return (
+        isinstance(payload, dict)
+        and payload.get("success") is not False
+        and isinstance(payload.get("All"), dict)
+    )
+
+
 class CleverTapAuthError(Exception):
     """Raised when CleverTap authentication fails critically (e.g. session expired, MFA required, timeout)."""
 
@@ -256,6 +281,7 @@ def refresh_clevertap_session(
     global \
         CT_COOKIE, \
         CT_CSRF_TOKEN, \
+        CT_USER_AGENT, \
         playwright_instance, \
         context_instance, \
         page_instance
@@ -327,6 +353,10 @@ def refresh_clevertap_session(
         page_instance = context.pages[0] if context.pages else context.new_page()
         page = page_instance
         page.set_viewport_size({"width": 1280, "height": 720})
+        browser_user_agent = page.evaluate("navigator.userAgent")
+        last_probe_key = None
+        last_probe_valid = False
+        probe_failure = "no candidate session"
 
         captured_csrf = None
 
@@ -338,19 +368,71 @@ def refresh_clevertap_session(
 
         page.on("request", handle_request)
 
-        url = CT_BASE_URL.rstrip("/") + "/"
+        url = CT_REFERER_URL
         dashboard_host = urlparse(url).hostname
 
+        def login_required() -> bool:
+            host = urlparse(page.url).hostname or ""
+            return (
+                host == "sso.clevertap.com"
+                or host == "google.com"
+                or host.endswith(".google.com")
+                or (
+                    host == dashboard_host
+                    and page.locator('text="Continue with Google"').is_visible()
+                )
+            )
+
         def dashboard_session_ready() -> bool:
+            nonlocal last_probe_key, last_probe_valid, probe_failure
             if urlparse(page.url).hostname != dashboard_host:
                 return False
             if page.title().lower() in {"just a moment...", "attention required! | cloudflare"}:
                 return False
+            if login_required():
+                return False
             dashboard_cookies = context.cookies([url])
-            return bool(dashboard_cookies) and (
-                any(c["name"] == "csrf" and c["value"] for c in dashboard_cookies)
-                or bool(captured_csrf)
-            )
+            csrf = next(
+                (c["value"] for c in dashboard_cookies if c["name"] == "csrf"),
+                None,
+            ) or captured_csrf
+            if not dashboard_cookies or not csrf:
+                return False
+            cookie_header = "; ".join(c["name"] + "=" + c["value"] for c in dashboard_cookies)
+            key = (cookie_header, csrf, page.url, page.title())
+            if key == last_probe_key:
+                return last_probe_valid
+            last_probe_key = key
+            last_probe_valid = False
+            headers = _dashboard_headers(csrf, browser_user_agent)
+            headers["cookie"] = cookie_header
+            probe_id = JOURNEYS["Day0"][0][1] if JOURNEYS.get("Day0") else 5243
+            today = datetime.now().strftime("%Y%m%d")
+            try:
+                response = requests.post(
+                    f"{CT_BASE_URL}/json/notification/calculateTrend.html",
+                    params={"uc": "1"},
+                    headers=headers,
+                    data={"id": probe_id, "from": today, "to": today},
+                    timeout=15,
+                    allow_redirects=False,
+                )
+            except requests.exceptions.RequestException as exc:
+                raise CleverTapAuthError(
+                    "Could not verify the refreshed CleverTap session: network request failed."
+                ) from exc
+            probe_failure = f"HTTP {response.status_code}"
+            if response.status_code != 200:
+                return False
+            try:
+                payload = response.json()
+            except ValueError:
+                probe_failure = "campaign endpoint returned a login page or non-JSON response"
+                return False
+            last_probe_valid = _has_daily_data(payload)
+            if not last_probe_valid:
+                probe_failure = "campaign endpoint did not return daily report data"
+            return last_probe_valid
 
         if not skip_logout:
             print(
@@ -378,13 +460,7 @@ def refresh_clevertap_session(
         # The dashboard shell can remain visible while SSO redirects load.
         # A dashboard URL alone does not prove that authentication succeeded.
         for _ in range(30):
-            current_host = urlparse(page.url).hostname or ""
-            if (
-                current_host == "sso.clevertap.com"
-                or current_host == "google.com"
-                or current_host.endswith(".google.com")
-                or dashboard_session_ready()
-            ):
+            if login_required() or dashboard_session_ready():
                 break
             page.wait_for_timeout(1000)
         else:
@@ -399,6 +475,7 @@ def refresh_clevertap_session(
             raise CleverTapAuthError(
                 f"Dashboard authentication did not become ready at URL: {page.url}. "
                 f"Page title: {title!r}. "
+                f"Session probe: {probe_failure}. "
                 "No authenticated session or SSO redirect was detected within 30 seconds."
             )
 
@@ -406,7 +483,7 @@ def refresh_clevertap_session(
         print(f"Current browser URL: {current_url}")
 
 
-        if not manual and ("sso.clevertap.com" in current_url or "google.com" in current_url):
+        if not manual and login_required():
             print(
                 "CleverTap login or Google SSO required. Starting automated login..."
             )
@@ -538,11 +615,12 @@ def refresh_clevertap_session(
                         )
 
                 # 1. Click "Continue with Google" on SSO page
-                if "sso.clevertap.com" in curr_url:
+                if "clevertap.com" in (urlparse(curr_url).hostname or ""):
                     try:
                         google_btn = page.locator('text="Continue with Google"')
                         if google_btn.is_visible(timeout=1000):
                             google_btn.click()
+                            last_probe_key = None
                             print("Auto-clicked 'Continue with Google' button.")
                             progress_made = True
                             page.wait_for_timeout(2000)
@@ -899,7 +977,7 @@ def refresh_clevertap_session(
         else:
             raise CleverTapAuthError(
                 f"Login did not establish a CleverTap session at URL: {page.url}. "
-                "No session cookies and CSRF token were available within 30 seconds."
+                f"No verified campaign API session was available within 30 seconds ({probe_failure})."
             )
         cookies = context.cookies([url])
 
@@ -937,6 +1015,7 @@ def refresh_clevertap_session(
 
     CT_COOKIE = cookie_str
     CT_CSRF_TOKEN = csrf_cookie_val
+    CT_USER_AGENT = browser_user_agent
 
     # Save refreshed session cookies and CSRF token back to .env
     try:
@@ -945,6 +1024,7 @@ def refresh_clevertap_session(
             lines = env_content.splitlines()
             cookie_replaced = False
             csrf_replaced = False
+            agent_replaced = False
             for i, line in enumerate(lines):
                 if line.strip().startswith("CT_COOKIE="):
                     lines[i] = f'CT_COOKIE="{cookie_str}"'
@@ -952,15 +1032,21 @@ def refresh_clevertap_session(
                 elif line.strip().startswith("CT_CSRF_TOKEN="):
                     lines[i] = f'CT_CSRF_TOKEN="{csrf_cookie_val}"'
                     csrf_replaced = True
+                elif line.strip().startswith("CT_USER_AGENT="):
+                    lines[i] = f'CT_USER_AGENT="{browser_user_agent}"'
+                    agent_replaced = True
             if not cookie_replaced:
                 lines.append(f'CT_COOKIE="{cookie_str}"')
             if not csrf_replaced:
                 lines.append(f'CT_CSRF_TOKEN="{csrf_cookie_val}"')
+            if not agent_replaced:
+                lines.append(f'CT_USER_AGENT="{browser_user_agent}"')
             ENV_FILE.write_text("\n".join(lines) + "\n")
             print("Saved refreshed CleverTap session cookies to .env file.")
         else:
             ENV_FILE.write_text(
                 f'CT_COOKIE="{cookie_str}"\nCT_CSRF_TOKEN="{csrf_cookie_val}"\n'
+                f'CT_USER_AGENT="{browser_user_agent}"\n'
             )
             print("Created new .env file with refreshed CleverTap session cookies.")
     except Exception as e:
@@ -987,7 +1073,9 @@ def safe_refresh_session(old_csrf: str) -> None:
                 "The pre-flight check should have caught this. "
                 "Please update CT_COOKIE and CT_CSRF_TOKEN."
             )
-        refresh_clevertap_session(headed=HEADED_MODE)
+        refresh_clevertap_session(
+            headed=HEADED_MODE, skip_logout=SKIP_LOGOUT_MODE, manual=MANUAL_MODE
+        )
 
 
 def validate_config() -> None:
@@ -1137,21 +1225,10 @@ def preflight_session_check(api_date: str) -> None:
     url = f"{CT_BASE_URL}/json/notification/calculateTrend.html"
     # Use the first Day0 campaign as a cheap probe
     probe_id = JOURNEYS.get("Day0", [[("probe", 0)]])[0][1] if JOURNEYS.get("Day0") else 5243
-    data = {"id": probe_id, "from": CT_FROM_DATE, "to": api_date}
+    data = {"id": probe_id, "from": api_date, "to": api_date}
 
     current_csrf = session_client.cookies.get("csrf", default=CT_CSRF_TOKEN)
-    headers = {
-        "accept": "application/json, text/plain, */*",
-        "content-type": "application/x-www-form-urlencoded",
-        "origin": "https://in1.dashboard.clevertap.com",
-        "referer": CT_REFERER_URL,
-        "x-clevertap-csrf-token": current_csrf,
-        "user-agent": (
-            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
-            "AppleWebKit/537.36 (KHTML, like Gecko) "
-            "Chrome/148.0.0.0 Safari/537.36"
-        ),
-    }
+    headers = _dashboard_headers(current_csrf)
 
     needs_refresh = False
     refresh_reason = ""
@@ -1170,9 +1247,9 @@ def preflight_session_check(api_date: str) -> None:
                 needs_refresh = True
                 refresh_reason = "response not valid JSON"
 
-            if not needs_refresh and payload.get("success") is False:
+            if not needs_refresh and not _has_daily_data(payload):
                 needs_refresh = True
-                refresh_reason = f"API returned success=false ({payload.get('error')})"
+                refresh_reason = "campaign endpoint did not return valid daily report data"
 
     except requests.exceptions.RequestException as exc:
         needs_refresh = True
@@ -1196,8 +1273,8 @@ def preflight_session_check(api_date: str) -> None:
             "To fix this:\n"
             "  1. Run locally: python clevertap_stats.py --headed --manual --skip-logout\n"
             "  2. Log in manually in the browser window\n"
-            "  3. Copy the refreshed CT_COOKIE and CT_CSRF_TOKEN from your .env file\n"
-            "  4. Update the GitHub repository secrets with the new values\n"
+            "  3. Copy CT_COOKIE, CT_CSRF_TOKEN, and CT_USER_AGENT from your .env file\n"
+            "  4. Update the matching GitHub repository secrets together\n"
         )
         sys.exit(1)
 
@@ -1234,18 +1311,7 @@ def get_todays_stats(campaign_id: int, today_str: str | list[str]) -> dict[str, 
     for attempt in range(API_MAX_RETRIES):
         try:
             current_csrf = session_client.cookies.get("csrf", default=CT_CSRF_TOKEN)
-            headers = {
-                "accept": "application/json, text/plain, */*",
-                "content-type": "application/x-www-form-urlencoded",
-                "origin": "https://in1.dashboard.clevertap.com",
-                "referer": CT_REFERER_URL,
-                "x-clevertap-csrf-token": current_csrf,
-                "user-agent": (
-                    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
-                    "AppleWebKit/537.36 (KHTML, like Gecko) "
-                    "Chrome/148.0.0.0 Safari/537.36"
-                ),
-            }
+            headers = _dashboard_headers(current_csrf)
             resp = session_client.post(
                 url, headers=headers, data=data, params={"uc": "1"}, timeout=30
             )

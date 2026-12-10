@@ -51,7 +51,7 @@ jobs:
         run: |
           Set-Location -LiteralPath $env:WINDOWS_SMOKE_DIR
           $env:UV_PYTHON_INSTALL_DIR = Join-Path $PWD '.local-tools\python'
-          & '.\.local-tools\uv\uv.exe' run --no-project --managed-python --python 3.11 --with-requirements requirements.txt python -m unittest test_run_local test_session_refresh -v
+          & '.\.local-tools\uv\uv.exe' run --no-project --managed-python --python 3.11 --with-requirements requirements.txt python -m unittest test_run_local test_session_refresh test_summary_identity -v
           if ($LASTEXITCODE -ne 0) { throw 'Windows regression tests failed.' }
 
       - name: Install Chromium through the local runner

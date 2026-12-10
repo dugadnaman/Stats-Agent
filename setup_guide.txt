@@ -1,6 +1,15 @@
 CleverTap Journey Stats Automation - Setup Guide
 ================================================
 
+Run Directly from GitHub
+-----------------------
+Open the repository's Actions tab, select "Sync CleverTap Stats", and click
+"Run workflow". Leave the date and vertical blank for today and all tabs.
+No download, Python installation, local JSON file, or local browser is needed
+by the person starting the workflow. Repository credentials are managed in
+GitHub Actions secrets, not on the user's laptop.
+
+
 Easy Local Run (Windows or Mac)
 ------------------------------
 1. Clone or download and extract this repository.
@@ -289,8 +298,8 @@ Troubleshooting
    Refresh CT_COOKIE and CT_CSRF_TOKEN from Chrome DevTools.
    For GitHub Actions, run locally:
      python clevertap_stats.py --headed --manual --skip-logout
-   Complete the browser login, then update the repository secrets CT_COOKIE and
-   CT_CSRF_TOKEN with the refreshed values from .env. Re-run the workflow.
+   Complete login, then update CT_COOKIE, CT_CSRF_TOKEN, and CT_USER_AGENT
+   together from .env into the matching repository secrets. Re-run the workflow.
    Automatic CI login also requires CLEVERTAP_EMAIL and CLEVERTAP_PASSWORD;
    configure CLEVERTAP_TOTP_SECRET if Authenticator verification is required.
    Google may still require an interactive challenge that CI cannot complete.

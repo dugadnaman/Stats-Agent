@@ -151,7 +151,7 @@ def build_headers() -> dict[str, str]:
         "cookie": CT_COOKIE,
         "origin": "https://in1.dashboard.clevertap.com",
         "x-clevertap-csrf-token": CT_CSRF_TOKEN,
-        "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
+        "user-agent": os.getenv("CT_USER_AGENT") or "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
     }
 
 

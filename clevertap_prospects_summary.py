@@ -173,7 +173,7 @@ def fetch_campaign_stats(campaign_id: int, today_str: str) -> dict[str, int] | N
         "origin": "https://in1.dashboard.clevertap.com",
         "referer": CT_REFERER_URL,
         "x-clevertap-csrf-token": CT_CSRF_TOKEN,
-        "user-agent": (
+        "user-agent": os.getenv("CT_USER_AGENT") or (
             "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
             "AppleWebKit/537.36 (KHTML, like Gecko) "
             "Chrome/148.0.0.0 Safari/537.36"
