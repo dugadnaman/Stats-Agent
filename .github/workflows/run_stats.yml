@@ -19,7 +19,11 @@ on:
 
 jobs:
   sync-stats:
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
     concurrency:
       group: clevertap-stats-sync
       cancel-in-progress: false
@@ -39,26 +43,31 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt python-dotenv --only-binary=:all:
 
-      - name: Install Xvfb (Virtual Display)
-        run: sudo apt-get update && sudo apt-get install -y xvfb
-
       - name: Get Playwright Version
         id: playwright-version
-        run: echo "version=$(playwright --version)" >> "$GITHUB_OUTPUT"
+        run: |
+          $version = playwright --version
+          "version=$version" >> $env:GITHUB_OUTPUT
 
       - name: Cache Playwright Browsers
         id: playwright-cache
         uses: actions/cache@v4
         with:
-          path: ~/.cache/ms-playwright
+          path: ~\AppData\Local\ms-playwright
           key: ${{ runner.os }}-playwright-${{ steps.playwright-version.outputs.version }}
 
       - name: Install Playwright Browsers
         run: playwright install --with-deps chromium
 
       - name: Create service_account.json
+        env:
+          SERVICE_ACCOUNT_JSON: ${{ secrets.SERVICE_ACCOUNT_JSON }}
         run: |
-          echo '${{ secrets.SERVICE_ACCOUNT_JSON }}' > service_account.json
+          [IO.File]::WriteAllText(
+            (Join-Path $PWD 'service_account.json'),
+            $env:SERVICE_ACCOUNT_JSON,
+            [System.Text.UTF8Encoding]::new($false)
+          )
 
       - name: Run Stats Sync Script
         env:
@@ -76,18 +85,15 @@ jobs:
           CT_REFERER_URL: ${{ secrets.CT_REFERER_URL }}
           SERVICE_ACCOUNT_FILE: service_account.json
         run: |
-          # Use the virtual display for every refresh, including expired saved sessions.
-          # Do not force a Google logout during unattended authentication.
-          ARGS=("--headed" "--skip-logout")
-          if [ -n "$INPUT_DATE" ]; then
-            ARGS+=("--date" "$INPUT_DATE")
-          fi
-          if [ -n "$INPUT_VERTICAL" ]; then
-            ARGS+=("--tabs" "$INPUT_VERTICAL")
-          fi
-          if [ "$INPUT_CUMULATIVE" = "true" ]; then
-            ARGS+=("--cumulative")
-          fi
-          
-          xvfb-run --auto-servernum --server-args="-screen 0 1280x1024x24" \
-            python -u clevertap_stats.py "${ARGS[@]}"
+          $runArgs = @("--headed", "--skip-logout")
+          if ($env:INPUT_DATE) {
+            $runArgs += @("--date", $env:INPUT_DATE)
+          }
+          if ($env:INPUT_VERTICAL) {
+            $runArgs += @("--tabs", $env:INPUT_VERTICAL)
+          }
+          if ($env:INPUT_CUMULATIVE -eq "true") {
+            $runArgs += "--cumulative"
+          }
+          python -u clevertap_stats.py @runArgs
+          exit $LASTEXITCODE
