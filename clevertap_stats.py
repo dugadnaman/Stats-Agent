@@ -2,7 +2,7 @@
 CleverTap Daily Stats -> Google Sheets
 Uses the official CleverTap reporting APIs, with optional local browser authentication.
 
-Writes daily resort tabs for Day0, Day5, and Day15 and also writes selected
+Writes daily resort tabs for Day0, Day3, Day5, Day10, and Day15 and also writes selected
 prospect campaign counts into separate WhatsApp and SMS tabs.
 """
 
@@ -59,7 +59,7 @@ def _load_groups(filename: str) -> dict[str, list[tuple[str, int]]]:
 
 JOURNEYS = _load_groups("journeys.json")
 
-DAY_GROUPS = ("Day0", "Day5", "Day15")
+DAY_GROUPS = ("Day0", "Day3", "Day5", "Day10", "Day15")
 
 
 PROSPECT_GROUPS = {
@@ -119,7 +119,9 @@ SHEET_HEADER = [
 ]
 TAB_COLORS = {
     "Day0": "#2563EB",
+    "Day3": "#0891B2",
     "Day5": "#0F766E",
+    "Day10": "#CA8A04",
     "Day15": "#7C3AED",
     "WhatsApp": "#B91C1C",
     "SMS": "#0F766E",
@@ -1130,7 +1132,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--tabs",
         help=(
-            "Comma-separated tabs to run: Day0, Day5, Day15, Concierge, WhatsApp, SMS. "
+            "Comma-separated tabs to run: Day0, Day3, Day5, Day10, Day15, Concierge, WhatsApp, SMS. "
             "If omitted, all tabs run."
         ),
     )
