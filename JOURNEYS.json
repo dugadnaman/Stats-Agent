@@ -168,15 +168,60 @@
       "Day0_NatureResortJaipur",
       14665
     ],
-    ["WA_Dindi RVR_Day0",20334],
-    ["WA_Hotel Tiger Kingdom_Day0", 20346],
-    ["WA_Poovar_Day0",20359],
-    ["WA_Ambaghat_Day0",20371],
-    ["WA_BinsarVilla_Day0", 15348],
-    ["WA_Golden Landmark Mysuru_Day0", 15361],
-    ["WA_Bandhavgarh_Day0", 15373],
-    ["WA_Danish Villa Ooty_Day0", 15385],
-    ["WA_Royal Demazong, Gangtok_Day0", 15397]
+    [
+      "WA_Dindi RVR_Day0",
+      20334
+    ],
+    [
+      "WA_Hotel Tiger Kingdom_Day0",
+      20346
+    ],
+    [
+      "WA_Poovar_Day0",
+      20359
+    ],
+    [
+      "WA_Ambaghat_Day0",
+      20371
+    ],
+    [
+      "WA_BinsarVilla_Day0",
+      15348
+    ],
+    [
+      "WA_Golden Landmark Mysuru_Day0",
+      15361
+    ],
+    [
+      "WA_Bandhavgarh_Day0",
+      15373
+    ],
+    [
+      "WA_Danish Villa Ooty_Day0",
+      15385
+    ],
+    [
+      "WA_Royal Demazong, Gangtok_Day0",
+      15397
+    ]
+  ],
+  "Day3": [
+    [
+      "Cherai Beach Kerala_T3",
+      15877
+    ],
+    [
+      "Acacia_Day3",
+      15852
+    ],
+    [
+      "WA_Thekkady_T3",
+      15889
+    ],
+    [
+      "WA_Chambers Mahabaleshwar_Day3",
+      15864
+    ]
   ],
   "Day5": [
     [
@@ -351,15 +396,96 @@
       "WA_NatureResortJaipur_Day5",
       14713
     ],
-    ["WA_Dindi RVR_Day5", 15608],
-    ["WA_Hotel Tiger Kingdom_Day5", 15620],
-    ["WA_POOVAR_DAY5" , 15633],
-    ["WA_AMBAGHAT_DAY5" , 15645],
-    ["WA_BinsarVilla_Day5", 15453],
-    ["WA_Golden Landmark Mysuru_Day5", 15466],
-    ["WA_Bandhavgarh_Day5", 15479],
-    ["WA_Danish Villa Ooty_Day5", 15492],
-    ["WA_Royal Demazong, Gangtok_Day5", 15505]
+    [
+      "WA_Dindi RVR_Day5",
+      15608
+    ],
+    [
+      "WA_Hotel Tiger Kingdom_Day5",
+      15620
+    ],
+    [
+      "WA_POOVAR_DAY5",
+      15633
+    ],
+    [
+      "WA_AMBAGHAT_DAY5",
+      15645
+    ],
+    [
+      "WA_BinsarVilla_Day5",
+      15453
+    ],
+    [
+      "WA_Golden Landmark Mysuru_Day5",
+      15466
+    ],
+    [
+      "WA_Bandhavgarh_Day5",
+      15479
+    ],
+    [
+      "WA_Danish Villa Ooty_Day5",
+      15492
+    ],
+    [
+      "WA_Royal Demazong, Gangtok_Day5",
+      15505
+    ]
+  ],
+  "Day10": [
+    [
+      "WA_Club Assonora Goa _Day10",
+      15937
+    ],
+    [
+      "WA_Lake View Munnar Kerala_Day10",
+      20914
+    ],
+    [
+      "WA_Udaipur_Day10",
+      15987
+    ],
+    [
+      "WA_Puducherry_Day10",
+      15913
+    ],
+    [
+      "WA_Cherai Beach Kerala_Day10",
+      16000
+    ],
+    [
+      "WA_Acacia Palms Goa_Day10",
+      16039
+    ],
+    [
+      "WA_Club Mahindra Patkote _Day10",
+      15950
+    ],
+    [
+      "WA_Hatgad_Day10",
+      15963
+    ],
+    [
+      "WA_Kanthal _Day10",
+      20940
+    ],
+    [
+      "WA_Dwarka_Day10",
+      15926
+    ],
+    [
+      "WA_Club Mahindra Snow Peaks Manali _Day10",
+      16026
+    ],
+    [
+      "WA_Club NatureResortJaipur _Day10",
+      16013
+    ],
+    [
+      "WA_Agra_Day10",
+      20927
+    ]
   ],
   "Day15": [
     [
@@ -530,14 +656,41 @@
       "WA_NatureResortJaipur_Day15",
       14762
     ],
-    ["WA_Dindi RVR_Day15", 20393],
-    ["WA_Hotel Tiger Kingdom_Day15", 20405],
-    ["WA_Poovar_Day15",20418],
-    ["WA_Ambaghat_Day15",20430],
-    ["WA_BinsarVilla_Day15", 15529],
-    ["WA_Golden Landmark Mysuru_Day15", 15542],
-    ["WA_Bandhavgarh_Day15", 15555],
-    ["WA_Danish Villa Ooty_Day15", 15568],
-    ["WA_Royal Demazong, Gangtok_Day15", 15581]
+    [
+      "WA_Dindi RVR_Day15",
+      20393
+    ],
+    [
+      "WA_Hotel Tiger Kingdom_Day15",
+      20405
+    ],
+    [
+      "WA_Poovar_Day15",
+      20418
+    ],
+    [
+      "WA_Ambaghat_Day15",
+      20430
+    ],
+    [
+      "WA_BinsarVilla_Day15",
+      15529
+    ],
+    [
+      "WA_Golden Landmark Mysuru_Day15",
+      15542
+    ],
+    [
+      "WA_Bandhavgarh_Day15",
+      15555
+    ],
+    [
+      "WA_Danish Villa Ooty_Day15",
+      15568
+    ],
+    [
+      "WA_Royal Demazong, Gangtok_Day15",
+      15581
+    ]
   ]
 }
