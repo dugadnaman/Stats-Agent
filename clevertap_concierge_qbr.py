@@ -37,6 +37,10 @@ CONCIERGE_GROUPS = {
         ("WA_Day05_DifferentState", 4153),
         ("WA_Day05_International", 4166),
     ],
+    "Day02" : [
+        ("WA_Day02_SameState",20994),
+        ("WA_Day02_DifferentState",21007),
+    ],
     "Day20": [
         ("WA_Day20_SameState", 4105),
         ("WA_Day20_DifferentState", 4118),
