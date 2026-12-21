@@ -95,6 +95,8 @@ PROSPECT_GROUPS = {
 
 CONCIERGE_GROUPS: dict[str, list[tuple[str, int]]] = {
     "Concierge": [
+        ("WA_Day02_SameState", 20994),
+        ("WA_Day02_DifferentState", 21007),
         ("WA_Day05_SameState", 4140),
         ("WA_Day05_DifferentState", 4153),
         ("WA_Day05_International", 4166),
