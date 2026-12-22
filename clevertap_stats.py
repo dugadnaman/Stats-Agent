@@ -100,7 +100,10 @@ CONCIERGE_GROUPS: dict[str, list[tuple[str, int]]] = {
         ("WA_Day02_DifferentState", 20974),
         ("WA_Day02_SameState", 20994),
         ("WA_Day02_DifferentState", 21007),
-        # Day05
+        # Day05 (new IDs + previous IDs)
+        ("WA_Day05_SameState", 20802),
+        ("WA_Day05_DifferentState", 20815),
+        ("WA_Day05_International", 20828),
         ("WA_Day05_SameState", 4140),
         ("WA_Day05_DifferentState", 4153),
         ("WA_Day05_International", 4166),
