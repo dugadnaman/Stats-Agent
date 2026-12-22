@@ -95,15 +95,26 @@ PROSPECT_GROUPS = {
 
 CONCIERGE_GROUPS: dict[str, list[tuple[str, int]]] = {
     "Concierge": [
+        # Day02 (new campaign IDs)
+        ("WA_Day02_SameState", 20961),
+        ("WA_Day02_DifferentState", 20974),
         ("WA_Day02_SameState", 20994),
         ("WA_Day02_DifferentState", 21007),
+        # Day05
         ("WA_Day05_SameState", 4140),
         ("WA_Day05_DifferentState", 4153),
         ("WA_Day05_International", 4166),
+        # Day20 (new IDs + previous IDs)
+        ("WA_Day20_SameState", 20847),
+        ("WA_Day20_DifferentState", 20860),
         ("WA_Day20_SameState", 4105),
         ("WA_Day20_DifferentState", 4118),
+        # Day30 (new IDs + previous IDs)
+        ("WA_Day30_SameState", 20880),
+        ("WA_Day30_DifferentState", 20893),
         ("WA_Day30_SameState", 3980),
         ("WA_Day30_DifferentState", 3993),
+        # Day60
         ("WA_Day60_SameState", 3934),
         ("WA_Day60_DifferentState", 3947),
         ("WA_Day60_International", 3960),
